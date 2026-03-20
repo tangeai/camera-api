@@ -2,7 +2,7 @@
 name: camera-api
 description:
   通过本地 CLI 查询 TIVS 设备相关信息。包括设备列表，设备截图等能力。用户提出摄像头等设备查询查看需求时使用。
-metadata: {"openclaw":{"requires":{"bins":["node"],"env":["TIVS_TOKEN","TIVS_APP_ID"]},"primaryEnv":"TIVS_TOKEN"}}
+metadata: {"openclaw":{"requires":{"env":["TIVS_TOKEN","TIVS_APP_ID"]},"primaryEnv":"TIVS_TOKEN"}}
 ---
 
 # My Camera API Skill
