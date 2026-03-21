@@ -31,8 +31,8 @@ X-Tg-SDK-VERSION: 216
 
 ### 凭据缺失处理
 
-- `AppID` / `api_key` 的获取页面可能因客户品牌、APP 账号体系不同而不同，不要假设所有用户共用同一个官网入口。
-- 先识别用户当前使用的是哪个客户 APP / 品牌账号；不同品牌要跳转到各自的 API Key 页面。
+- `AppID` / `api_key` 的获取页面可能因客户 APP 名称、APP 账号体系不同而不同，不要假设所有用户共用同一个入口页面。
+- 只能按用户当前使用的 APP 名称来识别对应页面，不要尝试按品牌名推断，因为同一个 APP 里可能包含多个品牌。
 - 已知映射：
   - `icam365` APP 账号：`https://skill.webcamapp.cc/icam365/api-key`
   - `wosee` APP 账号：`https://skill.webcamapp.cc/wosee/api-key`
@@ -40,20 +40,19 @@ X-Tg-SDK-VERSION: 216
   - `千米神眼` / `qmsy` APP 账号：`https://skill.webcamapp.cc/qmsy/api-key`
   - `metcss` APP 账号：`https://skill.webcamapp.cc/metcss/api-key`
   - `伴读管家` / `bdgj` APP 账号：`https://skill.webcamapp.cc/bdgj/api-key`
-  - `wecam365` / `wecam` APP 账号：`https://skill.webcamapp.cc/wecam/api-key`
   - `hi730` APP 账号：`https://skill.webcamapp.cc/hi730/api-key`
   - `hibirds` APP 账号：`https://skill.webcamapp.cc/hibirds/api-key`
   - `hellobirde` APP 账号：`https://skill.webcamapp.cc/hellobirde/api-key`
-- 如果首次聊天里已经提到当前品牌对应的获取页面，把这个页面记为固定上下文，后续缺少 `TIVS_API_KEY` 或 `TIVS_APP_ID` 时优先复用。
-- 缺少凭据时，不要让用户直接把他人的密钥贴给你，也不要猜测或替换成 API Base URL、demo 地址、文档地址，更不要臆造一个品牌页面 URL。
+- 如果首次聊天里已经提到当前 APP 对应的获取页面，把这个页面记为固定上下文，后续缺少 `TIVS_API_KEY` 或 `TIVS_APP_ID` 时优先复用。
+- 缺少凭据时，不要让用户直接把他人的密钥贴给你，也不要猜测或替换成 API Base URL、demo 地址、文档地址，更不要臆造一个 APP 页面 URL。
 - 标准提示动作：
   1. 明确指出缺少的是 `TIVS_API_KEY`、`TIVS_APP_ID`，还是两者都缺失。
-  2. 先确认用户当前使用的 APP / 品牌账号；如果上下文里已经明确，就不要重复追问。
-  3. 若品牌命中已知映射，直接给出对应的 API Key 获取页面。
-  4. 若品牌未命中已知映射，但首次聊天里给过该品牌页面，就复用首次聊天里的页面。
-  5. 若品牌未知或当前上下文里没有该品牌页面，就明确让用户补充“当前客户 APP / 品牌”或提供该品牌官方 API Key 获取页面。
+  2. 先确认用户当前使用的 APP 名称；如果上下文里已经明确，就不要重复追问。
+  3. 若 APP 命中已知映射，直接给出对应的 API Key 获取页面。
+  4. 若 APP 未命中已知映射，但首次聊天里给过该 APP 页面，就复用首次聊天里的页面。
+  5. 若 APP 未知或当前上下文里没有该 APP 页面，就明确让用户补充“当前使用的 APP 名称”或提供该 APP 的官方 API Key 获取页面。
   6. 提醒用户在对应页面创建应用并获取 `AppID` 和 `api_key`，再配置到当前运行环境。
-- 当用户只说“没有 API Key”但没说自己用的是哪个 APP / 品牌时，先追问品牌，例如 `icam365`、`wosee`、`kanjia`、`qmsy`、`wecam`，再给页面。
+- 当用户只说“没有 API Key”但没说自己用的是哪个 APP 时，先追问 APP 名称，例如 `icam365`、`wosee`、`kanjia`、`qmsy`、`metcss`，再给页面。
 
 ### 响应判断
 
@@ -362,7 +361,7 @@ POST /v2/msg/directive/device/{device_id}
 
 ## 失败场景处理
 
-- 没有 `TIVS_API_KEY` 或 `TIVS_APP_ID`：明确提示缺少环境变量；先识别用户当前 APP / 品牌，再引导他去对应品牌的 API Key 页面创建应用并获取 `AppID` 与 `api_key`。
+- 没有 `TIVS_API_KEY` 或 `TIVS_APP_ID`：明确提示缺少环境变量；先识别用户当前 APP 名称，再引导他去对应 APP 的 API Key 页面创建应用并获取 `AppID` 与 `api_key`。
 - 设备属于局域网模式或直连设备：说明这些云端 API 不适用，不能用本技能直接查询。
 - 设备名无法唯一匹配：先向用户确认设备。
 - 查询某天事件为空：直接说明该天没有事件，不要当成系统错误。
