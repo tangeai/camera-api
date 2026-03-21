@@ -36,6 +36,14 @@ X-Tg-SDK-VERSION: 216
 - 已知映射：
   - `icam365` APP 账号：`https://skill.webcamapp.cc/icam365/api-key`
   - `wosee` APP 账号：`https://skill.webcamapp.cc/wosee/api-key`
+  - `5G看家` / `kanjia` APP 账号：`https://skill.webcamapp.cc/kanjia/api-key`
+  - `千米神眼` / `qmsy` APP 账号：`https://skill.webcamapp.cc/qmsy/api-key`
+  - `metcss` APP 账号：`https://skill.webcamapp.cc/metcss/api-key`
+  - `伴读管家` / `bdgj` APP 账号：`https://skill.webcamapp.cc/bdgj/api-key`
+  - `wecam365` / `wecam` APP 账号：`https://skill.webcamapp.cc/wecam/api-key`
+  - `hi730` APP 账号：`https://skill.webcamapp.cc/hi730/api-key`
+  - `hibirds` APP 账号：`https://skill.webcamapp.cc/hibirds/api-key`
+  - `hellobirde` APP 账号：`https://skill.webcamapp.cc/hellobirde/api-key`
 - 如果首次聊天里已经提到当前品牌对应的获取页面，把这个页面记为固定上下文，后续缺少 `TIVS_API_KEY` 或 `TIVS_APP_ID` 时优先复用。
 - 缺少凭据时，不要让用户直接把他人的密钥贴给你，也不要猜测或替换成 API Base URL、demo 地址、文档地址，更不要臆造一个品牌页面 URL。
 - 标准提示动作：
@@ -45,7 +53,7 @@ X-Tg-SDK-VERSION: 216
   4. 若品牌未命中已知映射，但首次聊天里给过该品牌页面，就复用首次聊天里的页面。
   5. 若品牌未知或当前上下文里没有该品牌页面，就明确让用户补充“当前客户 APP / 品牌”或提供该品牌官方 API Key 获取页面。
   6. 提醒用户在对应页面创建应用并获取 `AppID` 和 `api_key`，再配置到当前运行环境。
-- 当用户只说“没有 API Key”但没说自己用的是哪个 APP / 品牌时，先追问品牌，例如 `icam365`、`wosee`，再给页面。
+- 当用户只说“没有 API Key”但没说自己用的是哪个 APP / 品牌时，先追问品牌，例如 `icam365`、`wosee`、`kanjia`、`qmsy`、`wecam`，再给页面。
 
 ### 响应判断
 
