@@ -1,265 +1,267 @@
 ---
 name: camera-api
-description: 摄像头设备管理和事件查询API文档。用于控制APP中的摄像头设备，包括查询设备列表、查询自动抓拍事件、主动触发截图抓拍等。当用户要求查询设备列表、查询事件列表、查询事件详情或触发截图时使用。
+description: 摄像头设备与云事件 API 技能。用于查询设备列表、根据设备名解析 device_id、查询设备最新封面图、查询设备在线状态、查询某天云事件或单个事件详情，以及在需要最新画面时向设备发送截图指令并轮询结果。当用户要求查看某个摄像头当前画面、最新封面、在线状态、今天或某天发生了什么、某个事件详情，或只知道设备名称不知道 device_id 时使用。
 metadata: {"openclaw":{"requires":{"env":["TIVS_API_KEY","TIVS_APP_ID"]},"primaryEnv":"TIVS_API_KEY"}}
 ---
 
-
 # Camera API
 
-查看和管理我的摄像头设备，查询设备上报的事件详情列表，支持主动触发截图抓拍以获取最新画面。
+查询和管理摄像头设备，读取云事件，并在需要时触发设备截图。
 
-## 必读约束
+## 硬性约束
 
-### Base URL （重要：所有API共用）
+### 认证与地址
 
-`https://openapi-cn01.tange365.com/`
+- 所有请求都使用 `https://openapi-cn01.tange365.com/`。
+- 所有请求都带上以下请求头：
 
-所有 API 请求必须使用此 Base URL，不要使用其它地址。
-
-### 请求头Header (所有请求必须包含)
-
-认证请求头Header (所有请求必须包含):
-```
+```http
 Authorization: Bearer $TIVS_API_KEY
 X-Tg-App-Id: $TIVS_APP_ID
-```
-
-固定请求头 (所有请求必须包含):
-```
 Accept-Language: zh-CN
 X-Tg-Platform: pc
 Content-Type: application/json
 X-Tg-SDK-VERSION: 216
 ```
 
-### 响应格式
+- 只使用环境变量 `TIVS_API_KEY` 和 `TIVS_APP_ID`。不要把 `TODO.md` 中的测试密钥写进技能、代码或回复。
 
-所有响应都采用JSON格式，并且包含以下通用字段：
-- code: 响应状态码，整数类型，0或200表示成功，其它表示失败
-- msg: 响应消息，字符串类型，描述响应结果
-- data: 响应数据，类型根据接口不同而不同
-- requestid: 请求ID，字符串类型，用于问题排查
+### 响应判断
+
+- 将 `code = 0` 或 `code = 200` 视为成功。
+- 失败时优先向用户解释失败原因或缺失条件，不要伪造结果。
+- 对于 `TODO.md` 没有给出完整响应结构的接口，只提取响应里实际存在的字段，不要臆造字段名。
+
+### 图片与隐私
+
+- 图片 URL 往往带签名参数，必须使用完整 URL 才能访问。
+- 不要把原始签名图片 URL 直接发给用户。优先下载图片内容后再展示。
+- 如果当前执行环境不能直接下载图片，就明确说明无法直接展示图片，不要把签名 URL 当作最终答案返回。
+
+### 参数处理
+
+- 当用户只提供设备名称、备注名或模糊描述时，先调用设备列表接口定位 `device_id`。
+- `device_id` 支持多个，按接口要求传入逗号分隔字符串。
+- 用户说“今天”“昨天”“某天”时，先换算成明确日期，再调用按天事件接口。日期格式一律使用 `YYYY-MM-DD`。
+- 用户要“实时画面”时，将其理解为“触发一次截图并等待设备上报结果”，不是实时视频流。
+
+## 任务路由
+
+- 查询设备列表、根据名称找设备 ID：`POST /v2/device/list`
+- 查询设备最新封面图，不唤醒设备：`POST /v2/device/thumbnail`
+- 查询设备在线状态：`POST /v3/device/online`
+- 查询某个设备某一天的云事件：`GET /v2/cloud/events/{device_id}/{date}`
+- 查询单个云事件详情：`GET /v2/cloud/event/{event_id}`
+- 查询设备当前最新画面：先 `POST /v2/msg/directive/device/{device_id}` 发送截图指令，再查询当天云事件获取最新截图
+
+## 执行顺序
+
+### 1. 解析设备
+
+当请求里没有可靠的 `device_id` 时：
+
+1. 调用设备列表接口。
+2. 用 `device_name`、备注名或用户描述匹配目标设备。
+3. 如果匹配到多个候选，先向用户澄清，不要随意选择。
+4. 如果用户一次指定多个设备，整理成逗号分隔的 `device_id` 字符串。
+
+### 2. 选择接口
+
+- 要“最新封面”“最近一张图”“不打扰设备看下最新画面”，优先用封面图接口。
+- 要“当前是否在线”“能不能连上”“设备是否在休眠”，用在线状态接口。
+- 要“今天发生了什么”“某天事件列表”“帮我总结当天事件”，用按天事件接口。
+- 要“这个事件详情”“这个 event_id 是什么”，用事件详情接口。
+- 要“现在拍一张”“看实时画面”“立即截图”，先发截图指令，再轮询当天事件。
+
+### 3. 处理截图轮询
+
+触发截图后按下面流程执行：
+
+1. 向 `/v2/msg/directive/device/{device_id}` 发送 `save_video` 指令。
+2. 指令成功后等待约 4 秒。
+3. 查询当天的云事件列表。
+4. 优先选择最新的截图事件；若接口没有明确的截图标签，则选择时间最新、且明显由本次操作产生的新增事件。
+5. 如果第一次还没有新截图，再等 2 秒重试，最多额外重试 2 次。
+6. 超过重试次数仍没有结果时，明确告诉用户设备还没有上报新的截图结果。
+
+不要无限轮询。
+
+## 输出规范
+
+- 列设备时，优先给出 `device_name`、`device_id`、是否主人、绑定时间、联网方式等关键信息。
+- 查封面图或截图结果时，优先直接展示图片内容；若无法展示，说明原因并保留事件摘要。
+- 查在线状态时，区分整体在线状态、register 在线状态、休眠在线状态、P2P/RTC 在线状态，并按接口实际返回字段解释。
+- 查事件列表时，按时间倒序概括关键事件，必要时结合 `tag`、`summary`、图片信息做简短总结。
+- 查事件详情时，提取事件时间、类型、图片、摘要等关键信息。
+- 用户要求总结某天事件时，基于该天全部事件做总结，不要只返回原始 JSON。
+
+## 接口说明
+
+### 查询设备列表
+
+当需要列出设备或根据设备名解析 `device_id` 时，调用：
+
+```http
+POST /v2/device/list
+```
+
+请求体示例：
 
 ```json
 {
-  "code": 200,
-  "data": {},
-  "msg": "ok",
-  "requestid": "ca6a9d71-8262-4bb0-8b18-34b5da717ccb",
+  "offset": 0,
+  "limit": 10
 }
 ```
 
-### 数据处理
+优先从响应中读取：
 
-必须注意以下事项：
-- 主动触发截图指令后，有约3-5s执行延迟，需等待设备上报事件后，通过查询事件列表获取截图URL。
-- `图片URL`必须有签名参数才可访问，请确保总是在使用完整`图片URL`。
-- 请尽量不要发送`图片URL`给用户，而是直接下载`图片URL`中的内容后，再发给用户。
+- `device_id`
+- `device_name`
+- `is_owner`
+- `connect_way`
+- `extend.bind_time`
 
+### 查询设备封面图
 
-## 功能列表：
+当用户想看设备最近一张画面，但不要求立刻唤醒设备时，调用：
 
-### 查询设备列表 /v2/device/list
-
-#### 意图
-- 用户要求查询设备列表时，调用此接口获取用户绑定的设备信息，包括设备名称、绑定时间、联网方式等。
-- 当需要得到指定设备的ID时，调用此接口获取设备列表，再查找对应的设备ID，即其中的`device_id`字段。
-
-#### 请求内容
+```http
+POST /v2/device/thumbnail
 ```
-POST /v2/device/list
-Authorization: Bearer $TIVS_API_KEY
-X-Tg-App-Id: $TIVS_APP_ID
-Accept-Language: zh-CN
-X-Tg-Platform: pc
-Content-Type: application/json
-X-Tg-SDK-VERSION: 216
 
+请求体示例：
+
+```json
 {
-    "offset": 0,
-    "limit": 10
+  "device_id": "678A7QP6Q5WD"
 }
 ```
 
-#### 响应内容
-- device_id: 设备ID，字符串类型，唯一标识一个设备。
-- device_name: 设备名称，字符串类型，用户给设备起的名称。
-- is_owner: 是否是设备的主人，布尔类型，true表示主人，false表示分享人。
-- bind_time: 设备绑定时间，字符串类型，格式为"YYYY-MM-DD HH:mm:ss"。
-- connect_way: 设备连网方式，字符串类型，例如"wifi"表示WiFi网络、"sim"表示SIM卡网络等。
+说明：
 
+- 支持传单个或多个 `device_id`，多个设备用逗号分隔。
+- 封面图来自设备最新上报事件截图，适合“快速看一眼”。
+- 只从响应中提取实际存在的图片和设备标识字段。
+
+### 查询设备在线状态
+
+当用户想知道设备是否在线、是否在工作、是否休眠、是否可用 P2P/RTC 连接时，调用：
+
+```http
+POST /v3/device/online
 ```
+
+请求体示例：
+
+```json
 {
-  "code": 200,
-  "data": {
-    "items": [
-      {
-        "device_id": "678A7QP6Q5WD",
-        "device_name": "我的门铃",
-        "extend": {
-          "bind_time": "2026-02-04 22:24:16"
-        },
-        "is_owner": true
-      },
-      {
-        "connect_way": "sim",
-        "device_id": "633CWFWMJ83M",
-        "device_name": "老家院子里",
-        "extend": {
-          "bind_time": "2025-06-26 08:18:06"
-        },
-        "is_owner": true,
-      }
-    ]
-  }
+  "device_id": "678A7QP6Q5WD"
 }
 ```
 
+说明：
 
-### 向设备发送截图指令 /v2/msg/directive/device/{device_id}
+- 支持传单个或多个 `device_id`，多个设备用逗号分隔。
+- 关注四类状态：整体在线、register 在线、休眠在线、P2P/RTC 在线。
+- 如果接口返回更细字段，以实际字段为准进行解释。
 
-#### 意图
-- 用户要求查看某个设备的实时画面时，调用此接口向设备发送截图指令。该指令使用 directive=save_video 参数触发设备抓拍一张图片并上报，默认分辨率640*480。如需高清图，可在 data 字段传 {"res":"high"}。
-- 指令执行有约3-5s延迟，完成后设备会上报事件，后续需调用查询事件列表接口获取事件详情，从中提取截图URL。
+### 查询某天云事件
 
-#### 请求内容
-```
-POST /v2/msg/directive/device/{device_id}
-Authorization: Bearer $TIVS_API_KEY
-X-Tg-App-Id: $TIVS_APP_ID
-Accept-Language: zh-CN
-X-Tg-Platform: pc
-Content-Type: application/json
-X-Tg-SDK-VERSION: 216
+当用户要查询今天或某一天的事件列表时，调用：
 
-{
-    "directive": "save_video",
-    "reactive": false,
-    "data": ""
-}
+```http
+GET /v2/cloud/events/{device_id}/{date}
 ```
 
-#### 响应内容
-- code: 响应状态码，整数类型，0表示成功，非0表示失败。
-- msg: 响应消息，字符串类型。
+路径参数：
 
-```
-{
-    "code": 0,
-    "msg": "指令发送成功",
-    "data": {}
-}
-```
+- `device_id`：单个设备 ID
+- `date`：`YYYY-MM-DD`
 
+说明：
 
+- 事件通常包含时间、图片、标签，以及可能存在的 AI 总结摘要。
+- 当用户要求“总结今天发生了什么”，先拉取该日事件，再基于 `tag` 和 `summary` 归纳。
+- 当天没有事件时，明确告诉用户“这一天没有查询到云事件”。
 
-### 查询设备上报的事件详情列表 /v2/cloud/event
+### 查询事件详情
 
-#### 意图
-- 用户要求查看今天的事件列表时，使用该接口查询当天的事件详情列表。事件详情中包含一个字段`date`，表示事件发生的日期，可以根据该字段过滤出当天的事件列表。
-- 用户要求总结某一天的事件详情时，使用该接口查询当天的事件详情列表。然后根据事件详情中的`tag`和`summary`字段获取事件信息。最后再对所有事件信息进行总结，得到当天的事件总结信息。
-- 发送截图指令后，使用该接口查询最新事件，过滤 tag.tag="screenshot" 获取截图URL（在 image 字段）。
+当用户提供 `event_id` 或要求查看某条事件详情时，调用：
 
-注意：
-- 请不要发送URL给用户，直接提取URL中的图片内容并展示给用户。
-- 图片URL必须有签名参数才可访问，获取图片内容时请确保使用完整URL。
-
-#### 请求内容
-```
-POST /v2/cloud/event
-Authorization: Bearer $TIVS_API_KEY
-X-Tg-App-Id: $TIVS_APP_ID
-Accept-Language: zh-CN
-X-Tg-Platform: pc
-Content-Type: application/json
-X-Tg-SDK-VERSION: 216
-
-{
-    "device_id": "${device_id}",
-    "date": "2026-03-20",
-    "tag": [],
-    "offset": 0,
-    "limit": 10
-}
-```
-
-#### 响应内容
-- code: 响应状态码，整数类型，0表示成功，非0表示失败。
-- total: 总事件数，整数类型。
-- items: 事件列表数组，每个事件包含：
-  - id: 事件ID。
-  - time: 事件时间戳。
-  - image: 事件图片URL（截图指令结果在此字段）。
-  - thumbnail: 缩略图URL。
-  - tag: 事件标签对象，包含 name（事件类型，如"screenshot"表示截图，"motion"表示移动侦测，"summary"表示AI分析总结）、msg 等。
-  - summary: 事件摘要，包含 title、detail_description 等。
-
-```
-{
-    "code": 0,
-    "msg": "查询成功",
-    "data": {
-        "total": 5,
-        "items": [
-            {
-                "id": "event123",
-                "time": 1640995200,
-                "image": "https://example.com/screenshot.jpg",
-                "thumbnail": "https://example.com/thumb.jpg",
-                "tag": {
-                    "name": "screenshot",
-                    "msg": "设备截图"
-                },
-                "summary": {
-                    "title": "设备截图事件",
-                    "detail_description": "用户触发截图"
-                }
-            }
-        ]
-    }
-}
-```
-
-### 按ID查询云事件 /v2/cloud/event/{event_id}
-
-#### 意图
-- 用户要求查询特定事件的详情时，使用该接口通过事件ID获取单个事件的详细信息，包括图片URL、标签和摘要。
-
-注意：
-- 请不要发送URL给用户，直接提取URL中的图片内容并展示给用户。
-- 图片URL必须有签名参数才可访问，获取图片内容时请确保使用完整URL。
-
-
-#### 请求内容
-```
+```http
 GET /v2/cloud/event/{event_id}
-Authorization: Bearer $TIVS_API_KEY
-X-Tg-App-Id: $TIVS_APP_ID
-Accept-Language: zh-CN
-X-Tg-Platform: pc
-Content-Type: application/json
-X-Tg-SDK-VERSION: 216
 ```
 
-#### 响应内容
-- 同查询事件列表的单个事件结构。
+说明：
 
+- 提取事件时间、图片、标签、摘要等关键信息。
+- 如果包含图片，遵守图片 URL 处理规则，不要直接回传签名 URL。
+
+### 发送截图指令
+
+当用户明确要求“现在拍一张”“看当前画面”时，调用：
+
+```http
+POST /v2/msg/directive/device/{device_id}
 ```
+
+请求体示例：
+
+```json
 {
-    "code": 0,
-    "msg": "查询成功",
-    "data": {
-        "id": "event123",
-        "time": 1640995200,
-        "image": "https://example.com/screenshot.jpg",
-        "tag": {
-            "name": "screenshot"
-        },
-        "summary": {
-            "title": "设备截图事件"
-        }
-    }
+  "directive": "save_video",
+  "reactive": false,
+  "data": ""
 }
 ```
 
+高清截图可将 `data` 设为：
+
+```json
+{
+  "res": "high"
+}
+```
+
+说明：
+
+- 该接口只负责触发抓拍，不直接返回图片。
+- 正常需要等待 3 到 5 秒，随后到当天事件中取最新截图结果。
+- 如果用户没有特别要求，默认使用普通截图参数。
+
+## 常见任务模板
+
+### 查看某个设备今天发生了什么
+
+1. 如无 `device_id`，先查设备列表。
+2. 将“今天”换算为明确日期。
+3. 调用按天事件接口。
+4. 提取关键事件并总结。
+
+### 查看某个设备现在的画面
+
+1. 如无 `device_id`，先查设备列表。
+2. 发送截图指令。
+3. 按轮询流程查询当天事件。
+4. 返回最新截图结果，不直接返回签名 URL。
+
+### 批量查看多个设备在线状态
+
+1. 将多个 `device_id` 组装为逗号分隔字符串。
+2. 调用在线状态接口。
+3. 按设备逐个汇总状态，区分在线、休眠、P2P/RTC 可用性。
+
+### 批量查看多个设备最新封面
+
+1. 将多个 `device_id` 组装为逗号分隔字符串。
+2. 调用封面图接口。
+3. 按设备提取最新封面结果。
+
+## 失败场景处理
+
+- 没有 `TIVS_API_KEY` 或 `TIVS_APP_ID`：明确提示缺少环境变量。
+- 设备名无法唯一匹配：先向用户确认设备。
+- 查询某天事件为空：直接说明该天没有事件，不要当成系统错误。
+- 截图指令成功但迟迟没有新事件：说明设备还未上报结果或当前不在线。
+- 接口返回未知字段结构：只总结已确认字段，不要杜撰字段含义。
