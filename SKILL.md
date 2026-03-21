@@ -293,7 +293,7 @@ GET /v2/cloud/screenshot/{device_id}
 
 说明：
 
-- 这是截图工作流里的优先查询接口，不是 TODO 中的核心接口，但现有 demo 已使用它读取抓拍结果。
+- 这是截图工作流里的优先查询接口，现有 demo 已使用它读取抓拍结果。
 - 常见结果结构为 `response.data.items`，图片字段常见为 `image_path`。
 - 如果该接口不可用或没有返回可用图片，再回退到 `POST /v2/cloud/event`。
 
