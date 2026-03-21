@@ -76,6 +76,14 @@ X-Tg-SDK-VERSION: 216
 - 用户要求“最近几天”“一段时间内”的事件时，按天拆分成多次单日查询后再汇总，不要臆造不存在的范围 REST 接口。
 - 用户要“实时画面”时，将其理解为“触发一次截图并等待设备上报结果”，不是实时视频流。
 
+### 路径与方法严格匹配
+
+- 只能使用本技能已明确列出的 HTTP 方法和接口路径；不要根据命名习惯自行臆造相似路径。
+- 截图工作流里，发送截图指令的唯一路径是 `POST /v2/msg/directive/device/{device_id}`；查询抓拍结果的唯一路径是 `GET /v2/cloud/screenshot/{device_id}`。
+- `POST /v2/device/thumbnail` 只是查询封面图，不是抓拍结果接口；不要把它和 `GET /v2/cloud/screenshot/{device_id}` 混用。
+- 明确禁止写成 `GET /v2/device/screenshot/{device_id}`、`POST /v2/device/screenshot/{device_id}`，或任何未在本文档出现的 screenshot 变体路径。
+- 如果请求返回 `404`、`405` 或 `501`，先逐字检查方法和路径是否与本文档一致，再决定是否回退到备用接口；不要在错误路径上重复重试。
+
 ## 任务路由
 
 - 查询设备列表、根据名称找设备 ID：`POST /v2/device/list`
@@ -105,7 +113,7 @@ X-Tg-SDK-VERSION: 216
 - 要“今天发生了什么”“某天事件列表”“帮我总结当天事件”，用按天事件接口。
 - 要“分页看事件”“只看某类 tag”“抓拍后找刚刚新增的事件”，用 `POST /v2/cloud/event`。
 - 要“这个事件详情”“这个 event_id 是什么”，用事件详情接口。
-- 要“现在拍一张”“看实时画面”“立即截图”，先发截图指令，再轮询当天事件。
+- 要“现在拍一张”“看实时画面”“立即截图”，先发截图指令，再优先查 `GET /v2/cloud/screenshot/{device_id}`，必要时才回退到当天事件。
 
 ### 3. 处理截图轮询
 
@@ -114,7 +122,7 @@ X-Tg-SDK-VERSION: 216
 1. 记录发起截图时的当前时间，作为本次操作的时间基线。
 2. 向 `/v2/msg/directive/device/{device_id}` 发送 `save_video` 指令。
 3. 指令成功后必须先等待 3 秒，再查询抓拍结果；否则设备可能还没有完成上报。
-4. 如果当前环境提供 `/v2/cloud/screenshot/{device_id}`，优先查询它获取最新抓拍结果。
+4. 优先用 `GET /v2/cloud/screenshot/{device_id}` 获取最新抓拍结果；方法和路径都要逐字匹配，不要改写成 `/v2/device/screenshot/{device_id}` 或其他变体。
 5. 如果没有该能力，或该接口没有返回可用结果，则回退到 `POST /v2/cloud/event` 查询当天事件。
 6. 在事件列表里优先选择时间晚于时间基线，且满足 `tag.tag == "screenshot"` 的最新事件；如果没有 `tag.tag`，再看 `tag.name` 或 `tag.msg` 是否表示截图。
 7. 如果接口没有明确的截图标签，则选择时间晚于时间基线、且最可能由本次操作产生的新增事件。
@@ -296,7 +304,9 @@ GET /v2/cloud/screenshot/{device_id}
 说明：
 
 - 这是截图工作流里的优先查询接口，现有 demo 已使用它读取抓拍结果。
+- 这是查询抓拍结果时唯一允许直查的接口，方法固定为 `GET`，不要改写成 `/v2/device/screenshot/{device_id}` 或其他 `/v2/device/*` 路径。
 - 常见结果结构为 `response.data.items`，图片字段常见为 `image_path`。
+- 如果该接口返回 `404`、`405` 或 `501`，先检查自己是否把方法或路径写错了；确认无误后，再判断当前环境是否不支持该接口。
 - 如果该接口不可用或没有返回可用图片，再回退到 `POST /v2/cloud/event`。
 
 ### 发送截图指令
@@ -351,7 +361,7 @@ POST /v2/msg/directive/device/{device_id}
 
 1. 如无 `device_id`，先查设备列表。
 2. 发送截图指令。
-3. 优先查 `/v2/cloud/screenshot/{device_id}`，失败再按轮询流程查当天事件。
+3. 优先查 `GET /v2/cloud/screenshot/{device_id}`，失败再按轮询流程查当天事件。
 4. 返回最新截图结果，不直接返回签名 URL。
 
 ### 批量查看多个设备在线状态
@@ -373,5 +383,6 @@ POST /v2/msg/directive/device/{device_id}
 - 设备名无法唯一匹配：先向用户确认设备。
 - 查询某天事件为空：直接说明该天没有事件，不要当成系统错误。
 - 截图指令成功但迟迟没有新事件：说明设备还未上报结果或当前不在线。
+- 抓拍结果查询返回 `404`、`405` 或 `501`：先检查是否误写成 `/v2/device/screenshot/{device_id}`、是否把 `GET` 写成了其他方法；只有确认路径和方法都正确后，才判断接口本身不可用并回退到 `POST /v2/cloud/event`。
 - 在线状态字段看起来互相矛盾：以顶层 `is_online` 作为整体结论，再说明各子系统状态可能处于切换瞬间；不要因为某一个子系统离线就误判整体离线。
 - 接口返回未知字段结构：只总结已确认字段，不要杜撰字段含义。
