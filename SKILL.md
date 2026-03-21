@@ -24,7 +24,7 @@ Content-Type: application/json
 X-Tg-SDK-VERSION: 216
 ```
 
-- 只使用环境变量 `TIVS_API_KEY` 和 `TIVS_APP_ID`。不要在技能内容、代码或回复里硬编码任何测试密钥或用户私密凭据。
+- 只使用环境变量 `TIVS_API_KEY` 和 `TIVS_APP_ID`。不要在技能内容、代码或回复里硬编码任何凭据或用户私密信息。
 - 默认按上面的 `X-Tg-Platform: pc` 发请求；如果当前运行环境已经通过 SDK 自动注入 `web`，沿用运行时默认值，不要同时发送两个不同的 `X-Tg-Platform`。
 - 这些都是云端 API。通过局域网模式添加、直连的设备，不适用本技能里的云端查询接口。
 - `https://openapi-cn01.tange365.com/` 只是 API 服务地址，不是创建 `AppID` 或 `api_key` 的入口页面。
