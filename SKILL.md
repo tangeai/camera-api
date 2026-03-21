@@ -80,7 +80,7 @@ X-Tg-SDK-VERSION: 216
 
 - 查询设备列表、根据名称找设备 ID：`POST /v2/device/list`
 - 查询设备最新封面图，不唤醒设备：`POST /v2/device/thumbnail`
-- 查询设备在线状态：优先 `POST /v3/device/online`，若环境仍使用旧版接口则回退 `POST /v2/device/online`
+- 查询设备在线状态：`POST /v3/device/online`
 - 查询某个设备某一天的云事件：`GET /v2/cloud/events/{device_id}/{date}`
 - 分页查询某天云事件、按标签过滤、为截图轮询找新增事件：`POST /v2/cloud/event`
 - 查询单个云事件详情：`GET /v2/cloud/event/{event_id}`
@@ -113,7 +113,7 @@ X-Tg-SDK-VERSION: 216
 
 1. 记录发起截图时的当前时间，作为本次操作的时间基线。
 2. 向 `/v2/msg/directive/device/{device_id}` 发送 `save_video` 指令。
-3. 指令成功后等待约 4 秒。
+3. 指令成功后必须先等待 3 秒，再查询抓拍结果；否则设备可能还没有完成上报。
 4. 如果当前环境提供 `/v2/cloud/screenshot/{device_id}`，优先查询它获取最新抓拍结果。
 5. 如果没有该能力，或该接口没有返回可用结果，则回退到 `POST /v2/cloud/event` 查询当天事件。
 6. 在事件列表里优先选择时间晚于时间基线，且满足 `tag.tag == "screenshot"` 的最新事件；如果没有 `tag.tag`，再看 `tag.name` 或 `tag.msg` 是否表示截图。
@@ -210,7 +210,6 @@ POST /v3/device/online
 - 支持传单个或多个 `device_id`，多个设备用逗号分隔。
 - 关注四类状态：整体在线、register 在线、休眠在线、P2P/RTC 在线。
 - 如果接口返回更细字段，以实际字段为准进行解释。
-- 如果 `v3` 接口在当前环境返回 404、版本不支持或字段结构明显不匹配，回退到 `POST /v2/device/online`。
 - 在现有 demo 和代码中，常见的在线判断字段为 `is_online`，以及 `dormant_status.is_alive`。
 - 不要只根据 `is_online` 去硬推断 `register` 在线或 `P2P/RTC` 在线；只有接口明确返回该维状态字段时，才给出确定判断。
 
@@ -314,7 +313,7 @@ POST /v2/msg/directive/device/{device_id}
 
 - 该接口只负责触发抓拍，不直接返回图片。
 - 该接口按单个 `device_id` 调用；如果用户要多个设备的当前画面，逐个设备执行。
-- 正常需要等待 3 到 5 秒，随后到当天事件中取最新截图结果。
+- 发送截图指令后必须先等待 3 秒，再去查询抓拍结果或当天事件；否则设备可能还没有完成上报。
 - 如果用户没有特别要求，默认使用普通截图参数。
 - 除非当前执行环境已经确认过高清截图参数的准确格式，否则不要自行扩展 `data` 字段结构。
 
